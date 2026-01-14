@@ -1,0 +1,114 @@
+version: "3.9"
+
+services:
+  mongo:
+    image: mongo:6
+    container_name: bookora-mongo
+    restart: always
+    ports:
+      - "27018:27017" 
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - bookora-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: bookora-redis
+    restart: always
+    ports:
+      - "6380:6379"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - bookora-network
+  
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.13
+    container_name: bookora-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - xpack.security.enabled=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    networks:
+      - bookora-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: bookora-backend
+    restart: always
+    ports:
+      - "4000:4000"
+    env_file:
+      - ./backend/.env.pro
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/bookora
+      REDIS_HOST: redis
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - bookora-network
+
+  mail-service:
+    build:
+      context: ./mail-service
+      dockerfile: Dockerfile
+    container_name: bookora-mail-service
+    restart: always
+    ports:
+      - "4001:4001"
+    env_file:
+      - ./mail-service/.env.pro
+    environment:
+      REDIS_HOST: redis
+    depends_on:
+      - redis
+    networks:
+      - bookora-network
+
+  upload-service:
+    build:
+      context: ./upload-service
+      dockerfile: Dockerfile
+    container_name: bookora-upload-service
+    restart: always
+    ports:
+      - "4002:4002"
+    env_file:
+      - ./upload-service/.env.pro
+    networks:
+      - bookora-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: bookora-frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./frontend/.env.pro
+    depends_on:
+      - backend
+    networks:
+      - bookora-network
+
+networks:
+  bookora-network:
+    driver: bridge
+
+volumes:
+  mongo_data:
+  esdata:
